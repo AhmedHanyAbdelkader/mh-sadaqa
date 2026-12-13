@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // العدّاد العام: قراءة للجميع، وزيادة فقط (لا نقصان ولا تعديل آخر)
+    match /stats/main {
+      function inc(k, mx) {
+        return !(k in request.resource.data.diff(resource.data).affectedKeys())
+          || (request.resource.data[k] - resource.data[k] > 0
+              && request.resource.data[k] - resource.data[k] <= mx);
+      }
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['tasbih','quran','memories'])
+        && request.resource.data.tasbih == 0 && request.resource.data.quran == 0
+        && request.resource.data.memories == 0;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tasbih','quran','memories'])
+        && inc('tasbih', 500) && inc('quran', 5) && inc('memories', 1);
+      allow delete: if false;
+    }
+
+    // الذكريات: قراءة وإضافة للجميع بحدود حجم، ولا تعديل ولا حذف (الحذف من لوحة Firebase فقط)
+    match /memories/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name','rel','text','img','ts'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.rel is string && request.resource.data.rel.size() <= 40
+        && request.resource.data.text is string && request.resource.data.text.size() >= 5 && request.resource.data.text.size() <= 900
+        && (!('img' in request.resource.data) || (request.resource.data.img is string && request.resource.data.img.size() < 400000))
+        && request.resource.data.ts == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
