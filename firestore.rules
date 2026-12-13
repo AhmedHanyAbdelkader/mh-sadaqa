@@ -18,6 +18,57 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // مشرفو لوحة إدارة المحتوى
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.admin == true;
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+
+    // الألبوم: قراءة للجميع، وإدارة للمشرف المعتمد فقط
+    match /albums/{id} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['src','cap','ts'])
+        && request.resource.data.src is string
+        && request.resource.data.src.size() > 0
+        && request.resource.data.src.size() <= 1000
+        && request.resource.data.cap is string
+        && request.resource.data.cap.size() <= 120
+        && request.resource.data.ts == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['src','cap','ts']);
+      allow delete: if isAdmin();
+    }
+
+    // منشورات وكلمات الناس: قراءة للجميع، وإدارة للمشرف المعتمد فقط
+    match /tributes/{id} {
+      allow read: if true;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['text','name','role','date','link','ts'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 5
+        && request.resource.data.text.size() <= 900
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.role is string
+        && request.resource.data.role.size() <= 60
+        && request.resource.data.date is string
+        && request.resource.data.date.size() <= 60
+        && request.resource.data.link is string
+        && request.resource.data.link.size() <= 500
+        && request.resource.data.ts == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','name','role','date','link','ts']);
+      allow delete: if isAdmin();
+    }
+
     // الذكريات: قراءة وإضافة للجميع بحدود حجم، ولا تعديل ولا حذف (الحذف من لوحة Firebase فقط)
     match /memories/{id} {
       allow read: if true;
